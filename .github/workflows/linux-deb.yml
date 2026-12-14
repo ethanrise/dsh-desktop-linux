@@ -15,10 +15,10 @@ on:
         required: false
         type: string
       revision:
-        description: "Debian package revision for the requested tag"
+        description: "0 = first build, 1 or higher = Linux revision for the requested tag"
         required: false
         type: string
-        default: "1"
+        default: "0"
   push:
     branches: [main]
     paths: [.github/workflows/linux-deb.yml, "linux/**"]
@@ -48,16 +48,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_TAG: ${{ inputs.tag }}
-          REQUESTED_REVISION: ${{ inputs.revision || '1' }}
+          REQUESTED_REVISION: ${{ inputs.revision || '0' }}
           PUSH_BUILD: ${{ github.event_name == 'push' }}
         run: |
           set -euo pipefail
 
-          if ! [[ "$REQUESTED_REVISION" =~ ^[1-9][0-9]{0,5}$ ]]; then
-            echo "::error::Revision must be a positive integer of at most six digits."
+          if ! [[ "$REQUESTED_REVISION" =~ ^(0|[1-9][0-9]{0,5})$ ]]; then
+            echo "::error::Revision must be a nonnegative integer of at most six digits."
             exit 1
           fi
-          if [ "$REQUESTED_REVISION" != 1 ] && [ -z "$REQUESTED_TAG" ]; then
+          if [ "$REQUESTED_REVISION" != 0 ] && [ -z "$REQUESTED_TAG" ]; then
             echo "::error::Specify an upstream tag when requesting a new revision."
             exit 1
           fi
@@ -83,14 +83,18 @@ jobs:
             sha="$(gh api "repos/$UPSTREAM_REPO/commits/$tag" --jq .sha)" || {
               echo "::warning::Upstream tag $tag not found, skipping"; continue; }
             version="${tag#v}"
-            deb_version="${version/-/\~}-$REQUESTED_REVISION"
-            release_tag="linux-$tag-r$REQUESTED_REVISION"
-            if [ -z "$REQUESTED_TAG" ] && dpkg --compare-versions "${version/-/\~}" lt 0.14.1; then
-              if gh release view "linux-$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            deb_version="${version/-/\~}"
+            release_tag="linux-$tag"
+            if [ "$REQUESTED_REVISION" = 0 ]; then
+              # Earlier builds started at r1 or used the upstream tag directly.
+              if gh release view "$release_tag-r1" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
                  gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
                 echo "$tag already has a historical Linux release"
                 continue
               fi
+            else
+              deb_version+="-$REQUESTED_REVISION"
+              release_tag+="-r$REQUESTED_REVISION"
             fi
             if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "$release_tag already exists. Use a new revision to publish another build."
@@ -154,7 +158,8 @@ jobs:
           }
           pkg.version = version
           pkg.build ??= {}
-          pkg.build.buildNumber = process.env.PACKAGE_REVISION
+          if (process.env.PACKAGE_REVISION === '0') delete pkg.build.buildNumber
+          else pkg.build.buildNumber = process.env.PACKAGE_REVISION
           pkg.build.linux = {
             target: [{ target: 'deb', arch: ['x64'] }],
             category: 'Development',
@@ -233,6 +238,7 @@ jobs:
 
           npm run --if-present ppt:build
           npx electron-vite build
+          unset BUILD_NUMBER TRAVIS_BUILD_NUMBER APPVEYOR_BUILD_NUMBER CIRCLE_BUILD_NUM BUILD_BUILDNUMBER CI_PIPELINE_IID
           npx electron-builder --linux deb --x64 --publish never \
             -c.afterPack="$HELPERS/after-pack.cjs"
           mv dist/dsh-desktop-linux-amd64.deb "dist/dsh-desktop-${DEB_VERSION}-linux-amd64.deb"
@@ -315,7 +321,8 @@ jobs:
         run: |
           set -euo pipefail
           asset="dist/dsh-desktop-${DEB_VERSION}-linux-amd64.deb"
-          title="DSH Desktop $UPSTREAM_TAG - Unofficial Linux build r$PACKAGE_REVISION"
+          title="DSH Desktop $UPSTREAM_TAG - Unofficial Linux build"
+          if [ "$PACKAGE_REVISION" != 0 ]; then title+=" r$PACKAGE_REVISION"; fi
           # Follow upstream's own Pre-release flag. A tag with no upstream
           # release (manual builds) falls back to "has a -suffix".
           upstream_pre="$(gh api "repos/$UPSTREAM_REPO/releases/tags/$UPSTREAM_TAG" \

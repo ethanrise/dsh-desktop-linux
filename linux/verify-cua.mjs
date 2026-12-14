@@ -51,11 +51,12 @@ try {
     runExclusive: async operation => operation(),
     reconcileProfile: async () => ({ warnings: [], pending: [] })
   }
-  // Match upstream transaction tests. Desktop boot and HMR are separate checks.
+  // Avoid registering desktop services. Mirror the transaction state normally
+  // initialized by PluginManager, including its per-resolution metadata cache.
   const manager = Object.assign(Object.create(PluginManager.prototype), {
     profile: { dir, name: profile, startedBundles: [], installAnchor: requireFromProject.resolve('@deepseek-ai/dsh/package.json') },
     ownerContext: { get: key => ({ profileBundlePackageBackend: backend, hmr })[key], emit() {}, async parallel() {} },
-    abort: new AbortController(), installs: new Map(), installedFrom: new Map(), packageOperations: new Set(),
+    abort: new AbortController(), installs: new Map(), metas: new Map(), installedFrom: new Map(), packageOperations: new Set(),
     managementBundles: new Set(), ownerEntryId: 'include:manager', lockWaitMs: 1000
   })
   const readManifest = async () => JSON.parse(await readFile(manifest, 'utf8'))

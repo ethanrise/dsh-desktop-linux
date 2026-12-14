@@ -9,7 +9,9 @@ which only ships official Windows and macOS installers.
 This repository contains **no application source**. A GitHub Actions
 workflow checks upstream every 3 hours, builds each new release tag
 (`vX.Y.Z`) with Linux packaging and integration changes, and publishes it
-here as `linux-vX.Y.Z-rN`, where `N` is the Debian package revision.
+here as `linux-vX.Y.Z`. Starting with v0.15.1, revision 0 (default) produces
+`dsh-desktop-0.15.1-linux-amd64.deb` for v0.15.1. Prereleases use Debian's
+`~` separator in the package version.
 
 ## Install
 
@@ -41,5 +43,6 @@ Starting with `linux-v0.14.1-r1`, Linux amd64 `.deb` packages bundle [dsh-cua-li
 
 Actions → **Build unofficial Linux DEB** → Run workflow, optionally with a
 specific upstream tag. For another build of the same tag, set a higher
-revision. For example, `linux-v0.14.1-r2` installs as `0.14.1-2`. Each
-revision has its own package and checksum.
+revision. For example, `linux-v0.15.1-r1` installs as `0.15.1-1`. Each
+revision has its own package and checksum. Existing r1 releases keep their
+numbering. Use r2 or higher for their next revision.

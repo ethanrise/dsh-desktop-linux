@@ -8,7 +8,8 @@
 
 本仓库**不包含应用源码**。GitHub Actions 每 3 小时检查一次上游，发现新的
 release tag（`vX.Y.Z`）就基于上游源码进行 Linux 集成和打包，并在这里发布为
-`linux-vX.Y.Z-rN`，其中 `N` 是 Debian 打包修订号。
+`linux-vX.Y.Z`。从 v0.15.1 起，首次打包使用默认修订号 0，正式版包版本与上游一致，
+例如 `dsh-desktop-0.15.1-linux-amd64.deb`。预发布版本按 Debian 规则将分隔符替换为 `~`。
 
 ## 安装
 
@@ -38,5 +39,7 @@ sha256sum -c SHA256SUMS
 ## 手动构建
 
 Actions → **Build unofficial Linux DEB** → Run workflow。可以指定上游 tag，
-同一上游 tag 再发布时，填写更高的修订号。例如 `linux-v0.14.1-r2`
-对应 Debian 版本 `0.14.1-2`。每个修订都有独立的安装包和校验文件。
+同一上游 tag 再发布时，填写更高的修订号。例如 `linux-v0.15.1-r1`
+对应 Debian 版本 `0.15.1-1`。每个修订都有独立的安装包和校验文件。
+
+已发布的历史版本保留原编号，已有 r1 的版本再次打包请使用 r2 或更高修订号。
