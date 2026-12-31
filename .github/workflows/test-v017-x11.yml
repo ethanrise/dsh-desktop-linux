@@ -1,0 +1,62 @@
+name: Verify published Desktop 0.17.0 on X11
+on:
+  push:
+    branches: [verify/linux-v0.17.0-x11]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check release file and unpack the actual bundled plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download linux-v0.17.0 -R ethanrise/dsh-desktop-linux -p '*.deb' -p SHA256SUMS
+          sha256sum --check SHA256SUMS
+          dpkg-deb -f ./*.deb Version Architecture
+          test "$(dpkg-deb -f ./*.deb Version)" = 0.17.0
+          dpkg-deb -x ./*.deb root
+          tar xzf root/opt/*/resources/linux-plugins/dsh-cua-linux-0.3.1.tgz
+          node -p "require('./package/package.json').version"
+      - name: Verify window enumeration, PNG capture, click and typing
+        run: |
+          if ! (which Xvfb xev xwininfo xauth); then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb x11-utils xauth
+          fi
+          xvfb-run -a bash -eu <<'SMOKE'
+          stdbuf -oL xev -name DSHTEST -geometry 560x420+30+30 >events.log 2>&1 &
+          ev=$!
+          trap 'kill "$ev" 2>/dev/null || true' EXIT
+          sleep 1
+          wid=$(xwininfo -name DSHTEST |awk '/Window id:/ {print $4}')
+          echo "Test window $wid"
+          timeout 15 node --input-type=module - "$wid" "./package" <<'JS'
+          import assert from 'node:assert/strict'
+          const wid=Number(process.argv[2])
+          const m=await import(process.argv[3]+'/lib/x11.js')
+          const {X}=await m.connect()
+          const wins=await m.listWindows()
+          console.log(wins.length,wins.map(w=>w.title))
+          assert(wins.some(w=>w.wid===wid))
+          const shot=await m.screenshot(wid)
+          console.log(shot.width,shot.height,shot.png.length)
+          assert.equal(shot.png.toString('ascii',1,4),'PNG')
+          X.SetInputFocus(wid,1,0)
+          await m.requireFocus(wid)
+          await m.click(wid,110,120)
+          await m.typeAscii('abc',wid)
+          await new Promise(r=>setTimeout(r,300))
+          m.close()
+          process.exit(0)
+          JS
+          grep -E 'ButtonPress|KeyPress|keysym' events.log |head -14
+          grep -q 'ButtonPress' events.log
+          for key in a b c; do grep -Eq "keysym 0x[0-9a-f]+, $key\\)" events.log; done
+          echo PASS
+          SMOKE
