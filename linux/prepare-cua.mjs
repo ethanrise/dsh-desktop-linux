@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const name = 'dsh-cua-linux'
-const version = '0.3.0'
+const version = '0.3.1'
 const output = resolve(process.argv[2])
 const scratch = mkdtempSync(join(tmpdir(), 'dsh-linux-cua-'))
 const source = join(scratch, 'package')
